@@ -9,6 +9,7 @@ import { sql, and, eq, isNull, isNotNull, lt } from "drizzle-orm";
 import { db, pushTokensTable, appSettingsTable } from "@workspace/db";
 import { sendPushToToken } from "./lib/sendPushNotification";
 import { validateFirebaseProjectIsolation } from "./lib/firebase";
+import { startJivenRetryLoop } from "./lib/jivenBridge.js";
 
 const rawPort = process.env["PORT"];
 
@@ -28,6 +29,21 @@ async function runMigrationsAndSeed() {
   // Refuse to start if the secure Firebase credential was accidentally copied
   // from the original Rawabi deployment.
   validateFirebaseProjectIsolation();
+
+  // ── Jiven sync outbox (additive; table is only read when the bridge env vars are set) ──
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS jiven_sync (
+      order_id integer PRIMARY KEY,
+      sale_state text NOT NULL DEFAULT 'pending',
+      void_state text,
+      attempts integer NOT NULL DEFAULT 0,
+      last_error text,
+      jiven_number integer,
+      next_attempt_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    )
+  `);
 
   // ── Enums ────────────────────────────────────────────────────────────────────
   await db.execute(sql`
@@ -379,6 +395,7 @@ runMigrationsAndSeed()
       }
 
       logger.info({ port }, "Server listening");
+      startJivenRetryLoop();   // ربط جِفن: يعمل فقط إذا ضُبط JIVEN_BASE_URL و JIVEN_API_KEY
 
       schedule(
         "0 0 * * *",

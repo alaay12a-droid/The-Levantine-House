@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sendPushToDriver, sendPushToToken, sendPushToCashiers } from "../lib/sendPushNotification.js";
 import { logger } from "../lib/logger.js";
 
+import { queueJivenSync } from "../lib/jivenBridge.js";
 const router = Router();
 
 // ── Haversine distance (km) — used for auto-assign proximity calculation ──────
@@ -912,6 +913,7 @@ router.put("/orders/:id/driver-status", async (req, res) => {
       .update(ordersTable)
       .set({ status: "done" })
       .where(eq(ordersTable.id, orderId));
+    queueJivenSync(orderId);   // ربط جِفن: بعد تسليم السائق
   }
 
   res.json(assignment);

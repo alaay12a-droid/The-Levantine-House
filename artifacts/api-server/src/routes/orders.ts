@@ -5,6 +5,7 @@ import { sendPushToCashiers, sendPushToToken, sendPushToDriver } from "../lib/se
 import { sendSms } from "../lib/sendSms.js";
 import { z } from "zod";
 import { processReferralReward } from "./referrals.js";
+import { queueJivenSync } from "../lib/jivenBridge.js";
 
 const router = Router();
 
@@ -112,7 +113,7 @@ router.post("/orders", async (req, res) => {
     discountCode: data.discountCode ?? null,
     discountAmount: data.discountAmount != null ? Math.round(data.discountAmount * 100) : null,
     orderType: data.orderType,
-    paymentMethod: data.paymentMethod === "wallet" ? "cash" : data.paymentMethod,
+    paymentMethod: data.paymentMethod,   // wallet يُحفظ مستقلًا (لا يُحوَّل إلى نقد)
     notes: data.notes ?? null,
     status: "pending",
     customerPushToken: data.customerPushToken ?? null,
@@ -299,6 +300,7 @@ router.patch("/orders/:id/status", async (req, res) => {
     return;
   }
   res.json(order);
+  if (status === "done" || status === "cancelled") queueJivenSync(order.id);   // ربط جِفن: بعد اكتمال الطلب فقط
 
   // Send push notification to customer if they have a token
   const isDelivery = order.orderType === "delivery";

@@ -318,3 +318,16 @@ export const branchesTable = pgTable("branches", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 export type Branch = typeof branchesTable.$inferSelect;
+
+// ── Jiven sync (outbox) ───────────────────────────────────────────────────────
+export const jivenSyncTable = pgTable("jiven_sync", {
+  orderId:       integer("order_id").primaryKey(),               // رقم الطلب في البيت الشامي (فريد → يمنع التكرار)
+  saleState:     text("sale_state").notNull().default("pending"), // pending | sent | skipped | failed
+  voidState:     text("void_state"),                              // null | pending | sent | failed
+  attempts:      integer("attempts").notNull().default(0),
+  lastError:     text("last_error"),
+  jivenNumber:   integer("jiven_number"),
+  nextAttemptAt: timestamp("next_attempt_at"),
+  createdAt:     timestamp("created_at").defaultNow().notNull(),
+  updatedAt:     timestamp("updated_at").defaultNow().notNull(),
+});
