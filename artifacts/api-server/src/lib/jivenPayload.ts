@@ -7,7 +7,7 @@ export interface LevantineOrder {
   orderType: string;
   paymentMethod: string;
   items: unknown;
-  totalPrice: number;          // هللات، أصناف فقط
+  totalPrice: number;          // هللات: الإجمالي المدفوع = أصناف + توصيل − خصم (كما يرسله تطبيق العميل)
   deliveryFee: number;         // هللات
   discountAmount: number | null; // هللات
 }
@@ -17,7 +17,6 @@ export interface JivenSalePayload {
   orderType: "delivery" | "pickup";
   paymentMethod: "cash";
   items: { name: string; price: number; quantity: number }[];
-  totalPrice: number;
   deliveryFee: number;
   discountAmount: number;
 }
@@ -35,10 +34,22 @@ export function buildSalePayload(o: LevantineOrder): JivenSalePayload | null {
     orderType: o.orderType === "pickup" ? "pickup" : "delivery",
     paymentMethod: "cash",
     items,
-    totalPrice: sar(o.totalPrice),
-    deliveryFee: o.orderType === "pickup" ? 0 : sar(o.deliveryFee),
+    deliveryFee: sar(o.deliveryFee),
     discountAmount: sar(o.discountAmount ?? 0),
   };
+}
+
+/** مطابقة المبلغ المحصَّل مع الأسطر بالهللة: أصناف + توصيل − خصم يجب أن = totalPrice. يرجع نصًا بالخطأ أو null. */
+export function reconcile(o: LevantineOrder): string | null {
+  if (!Array.isArray(o.items)) return "no items";
+  let items = 0;
+  for (const i of o.items as any[]) {
+    const line = Math.round(Number(i.price) * 100) * Number(i.quantity);
+    if (!Number.isFinite(line)) return "bad item";
+    items += line;
+  }
+  const expected = items + Math.round(o.deliveryFee ?? 0) - Math.round(o.discountAmount ?? 0);
+  return expected === Math.round(o.totalPrice) ? null : `amount mismatch: lines ${expected} vs paid ${Math.round(o.totalPrice)} (halalas)`;
 }
 
 export type Action = "send_sale" | "send_void" | "skip" | "none";

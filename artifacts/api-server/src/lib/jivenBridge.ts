@@ -3,7 +3,7 @@
 import { db, ordersTable, jivenSyncTable } from "@workspace/db";
 import { eq, and, lte, or, isNull, sql } from "drizzle-orm";
 import { logger } from "./logger.js";
-import { buildSalePayload, decide, type LevantineOrder } from "./jivenPayload.js";
+import { buildSalePayload, decide, reconcile, type LevantineOrder } from "./jivenPayload.js";
 
 const BASE = (process.env.JIVEN_BASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.JIVEN_API_KEY ?? "";
@@ -50,6 +50,9 @@ async function attempt(orderId: number): Promise<void> {
     else if (row.saleState === "pending") {
       const p = buildSalePayload(o as unknown as LevantineOrder);
       if (!p) { await db.update(jivenSyncTable).set({ saleState: "skipped", updatedAt: new Date() }).where(eq(jivenSyncTable.orderId, orderId)); return; }
+      // لا نرسل إلا إذا طابق المبلغ المدفوع الأسطر بالهللة؛ غير ذلك نوقفه ونسجّل السبب بدل تسجيل مبلغ خاطئ
+      const bad = reconcile(o as unknown as LevantineOrder);
+      if (bad) { await db.update(jivenSyncTable).set({ saleState: "failed", lastError: bad.slice(0, 300), attempts: row.attempts + 1, updatedAt: new Date() }).where(eq(jivenSyncTable.orderId, orderId)); logger.error({ orderId, bad }, "jiven amount mismatch; not sent"); return; }
       r = await call("/app-api/v1/sales-import/orders", p);
     } else return;
     const ok = r.status === 200 || r.status === 201;
